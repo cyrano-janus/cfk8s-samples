@@ -12,7 +12,7 @@ PROBE FAIL {"probe":"service-live-probe","service":"rabbitmq","outcome":"FAIL","
 PROBE NOT_CONFIGURED {"probe":"service-live-probe","service":"opensearch","outcome":"NOT_CONFIGURED","category":"not_configured","detail":"binding_not_found",...}
 ```
 
-Abgrenzung zu `samples/db-probe`: db-probe misst bewusst nur den Netzweg
+Abgrenzung zu `db-probe`: db-probe misst bewusst nur den Netzweg
 (TCP). Diese Apps pruefen den Dienst selbst (Anmeldung, SQL, Nachrichtenfluss,
 Cluster-Status). Konventionen wie bei db-probe: lokal bauen, mit
 `binary_buildpack` pushen, und `/healthz` haengt nie vom Pruefergebnis ab.
@@ -31,7 +31,7 @@ keinen HTTP-Endpunkt, der eine Pruefung ausloest oder etwas veraendert.
 ## Dateien
 
 ```
-go.mod                    Modul, Go 1.26.10, pgx v5.7.6, amqp091-go v1.10.0
+go.mod                    Modul, Go 1.26.12, pgx v5.9.2, amqp091-go v1.14.0
 main.go                   Start, -once, HTTP-Server
 runner.go                 Zyklus, Frist, keine Ueberlappung, Zustand, /healthz /readyz /status, Log
 config.go                 Umgebung, Bindungsauswahl, CA-Override
@@ -45,7 +45,7 @@ manifest-pgvector.yml     wie manifest-postgresql.yml, aber PROBE_PGVECTOR=true
 ## Bauen und testen (lokal)
 
 ```sh
-cd samples/service-live-probes
+cd service-live-probes
 gofmt -l .                  # erwartet: keine Ausgabe
 go vet ./...
 go test -count=1 ./...
@@ -53,7 +53,7 @@ go test -count=1 -race ./...
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/service-live-probe .
 ```
 
-`dist/` ist per `.gitignore` (`samples/*/dist/`) ausgeschlossen. Alle vier
+`dist/` ist per `.gitignore` (`*/dist/`) ausgeschlossen. Alle vier
 Manifeste pushen dasselbe `dist/`.
 
 ## Pushen und binden (Beispiel PostgreSQL)
