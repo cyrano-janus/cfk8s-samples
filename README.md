@@ -20,8 +20,9 @@ Bei `go-hello` entscheidet das Go-Buildpack der Plattform (siehe Kommentar in
 
 ## Basis-Image-Regeln der Plattform
 
-Seit 2026-12-20 gelten auf der Plattform Basis-Image-Regeln (Standard-Stack `cflinuxfs5`, Cloud Native
-Buildpacks mit Vorrang; `cfk8s-platform/docs/basis-images-entwurf.md`).
+Seit 2026-12-20 gelten auf der Plattform Basis-Image-Regeln (Standard-Stack `cflinuxfs5`; klassische Buildpacks
+und Cloud Native Buildpacks gleichermaßen erlaubt, Docker nur als begründete Ausnahme;
+`cfk8s-platform/docs/basis-images-entwurf.md`).
 
 - `make cnb-samples` in `cfk8s-platform` pusht `go-hello`, `nodejs-hello`, `python-hello`, `java-hello` und
   `procfile-hello` mit Paketo-Buildpacks auf `cflinuxfs5`. Die Buildpacks pinnt die Plattform (`versions.env`)
@@ -31,9 +32,10 @@ Buildpacks mit Vorrang; `cfk8s-platform/docs/basis-images-entwurf.md`).
   `ruby_buildpack`, `php_buildpack` und `dotnet_core_buildpack` auf `cflinuxfs5` (#40), ebenfalls über
   `make cnb-samples`; klassische Buildpacks auf `cflinuxfs5` sind nach der geänderten Regel ohne Ausnahme erlaubt.
   `ruby-hello` hat dafür ein `Procfile` (puma), weil der klassische Ruby-Buildpack sonst `rackup` startet.
-- `db-probe` und `service-live-probes` bleiben beim `binary_buildpack`. Die begründete Ausnahme (R2) steht in
-  [`.cfk8s/ausnahmen.yaml`](.cfk8s/ausnahmen.yaml), verknüpft über die Annotation
-  `cfk8s.io/ausnahmen-repo` in ihren Manifesten.
+- `db-probe` und `service-live-probes` bleiben beim `binary_buildpack`; seit der Regeländerung vom 2026-12-20
+  brauchen sie dafür keine Ausnahme mehr. Braucht eine App hier künftig eine Ausnahme (z. B. `cflinuxfs4` oder
+  Docker), gehört sie nach `.cfk8s/ausnahmen.yaml` (Format: `cfk8s-platform/docs/ausnahmen-format.md`), verknüpft
+  über die Annotation `cfk8s.io/ausnahmen-repo` im Manifest.
 
 Die Prüfskripte der Plattform (`make live-probes`, `make asg-probe`) erwarten
 dieses Repo neben `cfk8s-platform` oder unter dem Pfad in `SAMPLES_DIR`.

@@ -6,11 +6,6 @@
 # fuer Tests, nur private/Loopback-Ziele. Siehe README.md.
 applications:
   - name: live-probe-rabbitmq
-    # Verweis fuer make basis-check der Plattform: begruendete Ausnahme (R2, binary_buildpack)
-    # steht in .cfk8s/ausnahmen.yaml dieses Repos.
-    metadata:
-      annotations:
-        cfk8s.io/ausnahmen-repo: cyrano-janus/cfk8s-samples
     memory: 64M
     instances: 1
     buildpacks:
