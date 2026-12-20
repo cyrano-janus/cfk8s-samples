@@ -1,0 +1,4 @@
+# Startkommando fuer den klassischen ruby_buildpack (cflinuxfs5): ohne Procfile startet er
+# `bundle exec rackup`, und rackup gehoert ab Rack 3 nicht mehr zu rack. puma ist im Gemfile;
+# der Port kommt aus config/puma.rb (PORT).
+web: bundle exec puma -C config/puma.rb
