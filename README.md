@@ -29,7 +29,7 @@ Buildpacks mit Vorrang; `cfk8s-platform/docs/basis-images-entwurf.md`).
 - `static-hello`, `ruby-hello`, `php-hello` und `dotnet-hello` laufen mit Paketo auf den CF-Stacks nicht
   (`cfk8s-platform/FINDINGS.md` #39). Sie laufen mit den klassischen Buildpacks `nginx_buildpack`,
   `ruby_buildpack`, `php_buildpack` und `dotnet_core_buildpack` auf `cflinuxfs5` (#40), ebenfalls über
-  `make cnb-samples`; klassische Buildpacks auf `cflinuxfs*` sind nach der geänderten Regel ohne Ausnahme erlaubt.
+  `make cnb-samples`; klassische Buildpacks auf `cflinuxfs5` sind nach der geänderten Regel ohne Ausnahme erlaubt.
   `ruby-hello` hat dafür ein `Procfile` (puma), weil der klassische Ruby-Buildpack sonst `rackup` startet.
 - `db-probe` und `service-live-probes` bleiben beim `binary_buildpack`. Die begründete Ausnahme (R2) steht in
   [`.cfk8s/ausnahmen.yaml`](.cfk8s/ausnahmen.yaml), verknüpft über die Annotation
