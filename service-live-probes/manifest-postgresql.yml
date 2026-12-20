@@ -5,6 +5,11 @@
 # Keine `services:` hier - gebunden wird ausdruecklich per cf bind-service.
 applications:
   - name: live-probe-postgresql
+    # Verweis fuer make basis-check der Plattform: begruendete Ausnahme (R2, binary_buildpack)
+    # steht in .cfk8s/ausnahmen.yaml dieses Repos.
+    metadata:
+      annotations:
+        cfk8s.io/ausnahmen-repo: cyrano-janus/cfk8s-samples
     memory: 64M
     instances: 1
     buildpacks:

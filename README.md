@@ -18,5 +18,19 @@ ihrer `go.mod` bestimmt deshalb die Standardbibliothek im laufenden Programm.
 Bei `go-hello` entscheidet das Go-Buildpack der Plattform (siehe Kommentar in
 [`go-hello/go.mod`](go-hello/go.mod)).
 
+## Basis-Image-Regeln der Plattform
+
+Seit 2026-12-20 gelten auf der Plattform Basis-Image-Regeln (Standard-Stack `cflinuxfs5`, Cloud Native
+Buildpacks mit Vorrang; `cfk8s-platform/docs/basis-images-entwurf.md`).
+
+- `make cnb-samples` in `cfk8s-platform` pusht `go-hello`, `nodejs-hello`, `python-hello`, `java-hello` und
+  `procfile-hello` mit Paketo-Buildpacks auf `cflinuxfs5`. Die Buildpacks pinnt die Plattform (`versions.env`)
+  und übergibt sie per `-b`; die Manifeste hier nennen keine.
+- `static-hello`, `ruby-hello`, `php-hello` und `dotnet-hello` laufen mit Paketo auf den CF-Stacks nicht
+  (`cfk8s-platform/FINDINGS.md` #39); wie es mit ihnen weitergeht, ist offen.
+- `db-probe` und `service-live-probes` bleiben beim `binary_buildpack`. Die begründete Ausnahme (R2) steht in
+  [`.cfk8s/ausnahmen.yaml`](.cfk8s/ausnahmen.yaml), verknüpft über die Annotation
+  `cfk8s.io/ausnahmen-repo` in ihren Manifesten.
+
 Die Prüfskripte der Plattform (`make live-probes`, `make asg-probe`) erwarten
 dieses Repo neben `cfk8s-platform` oder unter dem Pfad in `SAMPLES_DIR`.
