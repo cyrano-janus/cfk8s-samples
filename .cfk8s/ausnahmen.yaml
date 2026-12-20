@@ -1,0 +1,41 @@
+# Begruendete Ausnahmen von den Basis-Image-Regeln der Plattform cfk8s-platform
+# (Format: cfk8s-platform/docs/ausnahmen-format.md). Geprueft von make basis-check, woechentlich.
+# Verknuepft ueber die Annotation cfk8s.io/ausnahmen-repo in den Manifesten von db-probe und
+# service-live-probes. Die *-hello-Apps brauchen keine Ausnahme (CNB auf cflinuxfs5).
+schema: 1
+ausnahmen:
+  - app: db-probe
+    regel: R2
+    wert: buildpack
+    begruendung: >-
+      Misst den Netzweg zum Dienst; lokal gebautes Go-Programm mit binary_buildpack, damit beim Staging nichts nachgeladen wird und das Netz die einzige Messgroesse bleibt. Rueckweg: CNB-Build pruefen, sobald die Probe ohne Netzzugriff beim Staging gebaut werden kann.
+    erstellt: 2026-12-20
+    ablauf: 2027-06-18
+  - app: live-probe-postgresql
+    regel: R2
+    wert: buildpack
+    begruendung: >-
+      Dienst-Probe aus service-live-probes; lokal gebautes Go-Programm mit binary_buildpack, damit Ergebnis und Laufzeit nicht vom Staging abhaengen. Laeuft nur waehrend make live-probes. Rueckweg wie db-probe.
+    erstellt: 2026-12-20
+    ablauf: 2027-06-18
+  - app: live-probe-pgvector
+    regel: R2
+    wert: buildpack
+    begruendung: >-
+      Dienst-Probe aus service-live-probes; lokal gebautes Go-Programm mit binary_buildpack, damit Ergebnis und Laufzeit nicht vom Staging abhaengen. Laeuft nur waehrend make live-probes. Rueckweg wie db-probe.
+    erstellt: 2026-12-20
+    ablauf: 2027-06-18
+  - app: live-probe-rabbitmq
+    regel: R2
+    wert: buildpack
+    begruendung: >-
+      Dienst-Probe aus service-live-probes; lokal gebautes Go-Programm mit binary_buildpack, damit Ergebnis und Laufzeit nicht vom Staging abhaengen. Laeuft nur waehrend make live-probes. Rueckweg wie db-probe.
+    erstellt: 2026-12-20
+    ablauf: 2027-06-18
+  - app: live-probe-opensearch
+    regel: R2
+    wert: buildpack
+    begruendung: >-
+      Dienst-Probe aus service-live-probes; lokal gebautes Go-Programm mit binary_buildpack, damit Ergebnis und Laufzeit nicht vom Staging abhaengen. Laeuft nur waehrend make live-probes. Rueckweg wie db-probe.
+    erstellt: 2026-12-20
+    ablauf: 2027-06-18
