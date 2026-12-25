@@ -25,6 +25,7 @@ const (
 	envPGVector   = "PROBE_PGVECTOR"
 	envAMQPPlain  = "PROBE_RABBITMQ_ALLOW_PLAINTEXT"
 	envOSYellow   = "PROBE_OPENSEARCH_ACCEPT_YELLOW"
+	envS3Plain    = "PROBE_S3_ALLOW_PLAINTEXT"
 	envVCAP       = "VCAP_SERVICES"
 	maxCAFileSize = 1 << 20
 )
@@ -38,7 +39,7 @@ const (
 	maxTimeout      = 30 * time.Second
 )
 
-var services = map[string]bool{"postgresql": true, "rabbitmq": true, "opensearch": true}
+var services = map[string]bool{"postgresql": true, "rabbitmq": true, "opensearch": true, "s3": true}
 
 // parseTiming liest Intervall und Frist. Unlesbare Werte sind ein Fehler;
 // lesbare, aber unsichere Werte werden in die Grenzen gezogen und gemeldet.
@@ -320,6 +321,16 @@ func buildCheck(service string, getenv func(string) string) CheckFunc {
 			return static(err)
 		}
 		return opensearchCheck(t, roots, acceptYellow)
+	case "s3":
+		allowPlain, err := parseBool(getenv, envS3Plain)
+		if err != nil {
+			return static(err)
+		}
+		t, err := s3TargetFrom(creds, allowPlain)
+		if err != nil {
+			return static(err)
+		}
+		return s3Check(t, roots)
 	}
 	return static(fail(CatConfigInvalid, "unknown_service", nil))
 }

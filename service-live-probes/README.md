@@ -1,7 +1,7 @@
 # service-live-probes
 
-Vier dauerhaft laufende CF-Test-Apps fuer PostgreSQL, PostgreSQL mit
-pgvector, RabbitMQ und OpenSearch. Alle vier laufen mit demselben Go-Programm (`service-live-probe`);
+Fuenf dauerhaft laufende CF-Test-Apps fuer PostgreSQL, PostgreSQL mit
+pgvector, RabbitMQ, OpenSearch und S3. Alle fuenf laufen mit demselben Go-Programm (`service-live-probe`);
 `PROBE_SERVICE` legt fest, welcher Dienst geprueft wird. Jede App prueft
 **ihre** Bindung beim Start und danach periodisch. Das Ergebnis jeder
 Pruefung steht als eine Zeile in `cf logs`:
@@ -24,9 +24,10 @@ Cluster-Status). Konventionen wie bei db-probe: lokal bauen, mit
 | `postgresql` | TLS-Verbindung (verify-full), Anmeldung, `SELECT 42`; optional pgvector (nur lesend: Erweiterung vorhanden, `'[1,2,3]'::vector <-> '[1,2,5]'::vector` = 2) | Ergebnis 42 (und ggf. pgvector ok) |
 | `rabbitmq` | amqps-Verbindung, servergenannte exklusive auto-delete Queue, Nachricht mit Zufalls-Nonce, Publisher Confirm, dieselbe Nachricht konsumieren und vergleichen, Queue loeschen | Broker-Ack, Nonce zurueckgelesen, Queue geloescht |
 | `opensearch` | HTTPS mit Basic Auth: `GET /`, `GET /_cluster/health` | beide 200; `version.number` vorhanden; Status `green` (oder `yellow` nur mit `PROBE_OPENSEARCH_ACCEPT_YELLOW=true`); `red` faellt immer durch |
+| `s3` | SigV4-signiert, Pfad-Stil: Objekt `.live-probe/<Zufall>` mit Zufalls-Nonce schreiben, lesen und vergleichen, loeschen (nach einem Fehler wird das Loeschen trotzdem versucht) | PUT 200, GET 200 mit gleichem Inhalt, DELETE 204/200 |
 
 Es gibt keine Schreibzugriffe ausser der fluechtigen RabbitMQ-Testqueue und
-keinen HTTP-Endpunkt, der eine Pruefung ausloest oder etwas veraendert.
+dem fluechtigen S3-Testobjekt, und keinen HTTP-Endpunkt, der eine Pruefung ausloest oder etwas veraendert.
 
 ## Dateien
 
@@ -36,9 +37,9 @@ main.go                   Start, -once, HTTP-Server
 runner.go                 Zyklus, Frist, keine Ueberlappung, Zustand, /healthz /readyz /status, Log
 config.go                 Umgebung, Bindungsauswahl, CA-Override
 probe.go                  Fehlerkategorien, TLS-Grundkonfiguration
-postgres.go rabbitmq.go opensearch.go   die drei Pruefungen
+postgres.go rabbitmq.go opensearch.go s3.go   die vier Pruefungen
 *_test.go                 Verhaltenstests (nur lokal, nur synthetische Daten)
-manifest-postgresql.yml manifest-rabbitmq.yml manifest-opensearch.yml
+manifest-postgresql.yml manifest-rabbitmq.yml manifest-opensearch.yml manifest-s3.yml
 manifest-pgvector.yml     wie manifest-postgresql.yml, aber PROBE_PGVECTOR=true
 ```
 
@@ -70,20 +71,22 @@ cf start live-probe-postgresql
 cf logs live-probe-postgresql | grep 'PROBE '
 ```
 
-Fuer RabbitMQ und OpenSearch entsprechend mit `manifest-rabbitmq.yml` /
-`live-probe-rabbitmq` und `manifest-opensearch.yml` / `live-probe-opensearch`.
+Fuer RabbitMQ, OpenSearch und S3 entsprechend mit `manifest-rabbitmq.yml` /
+`live-probe-rabbitmq`, `manifest-opensearch.yml` / `live-probe-opensearch` und
+`manifest-s3.yml` / `live-probe-s3`.
 Fuer pgvector gibt es eine vierte App mit `manifest-pgvector.yml` /
 `live-probe-pgvector` (siehe unten). Ob `--binding-name` auf dieser Plattform unterstuetzt wird, ist hier nicht
 geprueft (bitte pruefen); sonst ohne die Option binden und den Namen der
 Instanz als `binding_name` verwenden.
 
 Auf dieser Plattform erledigt `make live-probes` (ops/live-probes.sh) das fuer
-alle vier Dienste: je Dienst Instanz anlegen, App pushen, binden, CA setzen,
+alle fuenf Dienste: je Dienst Instanz anlegen, App pushen, binden, CA setzen,
 auf die erste Pruefzeile warten, alles abraeumen. Der Broker gibt die CA nicht
 ins Binding; das Skript liest das oeffentliche CA-Zertifikat der Instanz aus
 dem Cluster und setzt es als `PROBE_CA_CERT_PEM`. Fuer RabbitMQ (Klartext-AMQP)
-und OpenSearch `dev` (ein Knoten, ggf. yellow) setzt es die Schalter unten.
-Stand 2026-12-11: alle vier PASS.
+und OpenSearch `dev` (ein Knoten, ggf. yellow) setzt es die Schalter unten,
+ebenso fuer S3 (der Broker bindet clusterintern `http://`).
+Stand 2026-12-11: die damaligen vier PASS; S3 siehe Commit-Historie.
 
 ### pgvector (vierte App)
 
@@ -127,7 +130,7 @@ erreichbar. Massgeblich fuer Betreiber ist das Log.
 
 | Variable | Pflicht | Bedeutung |
 |---|---|---|
-| `PROBE_SERVICE` | ja | `postgresql`, `rabbitmq` oder `opensearch`. Andere Werte: Prozess endet (`PROBE FATAL`, Exit 2). |
+| `PROBE_SERVICE` | ja | `postgresql`, `rabbitmq`, `opensearch` oder `s3`. Andere Werte: Prozess endet (`PROBE FATAL`, Exit 2). |
 | `PROBE_BINDING_NAME` | ja | Exakter `name` der Bindung in `VCAP_SERVICES`. Keine Teil-, Gross/Klein- oder Label-Suche, kein Rueckfall auf "die einzige Bindung". Fehlt sie: `NOT_CONFIGURED`. Kommt der Name mehrfach vor: `binding_ambiguous`. Feldnamen (`name`, `credentials`) gelten exakt. Enthaelt irgendein Objekt in `VCAP_SERVICES` einen Schluessel doppelt (Gruppe, `name`, `credentials`, Credential-Feld, auf jeder Tiefe): `config_invalid` / `vcap_services_duplicate_key`. |
 | `PROBE_INTERVAL` | nein | Go-Dauer, Standard `60s`, Grenzen 15s bis 1h (wird hineingezogen und beim Start gemeldet). |
 | `PROBE_TIMEOUT` | nein | Frist je Pruefung, Standard `10s`, Grenzen 1s bis 30s, hoechstens halbes Intervall. |
@@ -136,6 +139,7 @@ erreichbar. Massgeblich fuer Betreiber ist das Log.
 | `PROBE_PGVECTOR` | nein | `true`: zusaetzlich pgvector pruefen. Nur `true`/`false`/leer. |
 | `PROBE_RABBITMQ_ALLOW_PLAINTEXT` | nein | `true`: **nur fuer Tests** Klartext-AMQP zulassen, nur zu privaten/Loopback-Adressen. |
 | `PROBE_OPENSEARCH_ACCEPT_YELLOW` | nein | `true`: Cluster-Status `yellow` gilt als bestanden. |
+| `PROBE_S3_ALLOW_PLAINTEXT` | nein | `true`: **nur fuer Tests** einen `http://`-Endpunkt zulassen, nur zu privaten/Loopback-Adressen (verbunden wird mit genau den geprueften Adressen). |
 
 Schalter akzeptieren nur `true`, `false` oder leer; alles andere ist
 `config_invalid`. Fehler bei Bindung, CA oder Schaltern beenden die App nicht;
@@ -148,6 +152,7 @@ sie werden bei jeder Pruefung erneut als `FAIL`/`NOT_CONFIGURED` gemeldet.
 | `postgresql` | `fqdn-uri`, sonst `uri`: `postgres[ql]://user:password@host:port/database`. Alles fehlt -> `config_invalid`. Query-Parameter (auch `sslmode`, `host=`) werden verworfen; TLS mit voller Pruefung gilt immer. `fqdn-uri` hat Vorrang (FINDINGS #5); ist sie kaputt, wird nicht auf `uri` ausgewichen. |
 | `rabbitmq` | `uri` (`amqps://` = TLS, `amqp://` = Klartext) **oder** `host`, `port`, `username`, `password`, optional `vhost`. Ohne `uri` sagt die Bindung nichts ueber TLS und gilt als Klartext. Kein Port wird geraten. |
 | `opensearch` | `uri` mit `https://`, dazu `username`/`password` und/oder userinfo in der URI. Stehen beide da (so bindet der Broker), muessen sie uebereinstimmen, sonst `credentials_ambiguous`. `http://` wird abgelehnt. |
+| `s3` | `endpoint` (`https://host[:port]`, ohne Pfad und Zugangsdaten; `http://` nur mit Opt-in), `bucket`, `accessKey`, `secretKey` - so bindet `seaweedfs-s3`. |
 
 Die vorhandene RabbitMQ-Bindung liefert nach bisherigem Stand nur AMQP ohne
 TLS. Die Probe meldet dafuer `FAIL plaintext_refused` - das ist gewollt. Zum
