@@ -1,0 +1,25 @@
+---
+# Dauerlaeufer: prueft die per PROBE_BINDING_NAME benannte S3-Bindung
+# (Angebot seaweedfs-s3 des Brokers): Objekt schreiben, lesen, vergleichen,
+# loeschen - als .live-probe/object im Bucket der Bindung. Standard ist HTTPS mit
+# Zertifikatspruefung. Ein http-Endpunkt wird ABGELEHNT (plaintext_refused),
+# bis PROBE_S3_ALLOW_PLAINTEXT ausdruecklich auf "true" gesetzt ist - nur fuer
+# Tests, nur private/Loopback-Ziele. Der Broker bindet auf der
+# Entwicklungsplattform http (clusterintern). Siehe README.md.
+applications:
+  - name: live-probe-s3
+    memory: 64M
+    instances: 1
+    buildpacks:
+      - binary_buildpack
+    command: ./service-live-probe
+    path: dist
+    no-route: true
+    health-check-type: http
+    health-check-http-endpoint: /healthz
+    env:
+      PROBE_SERVICE: s3
+      PROBE_BINDING_NAME: ((binding_name))
+      PROBE_INTERVAL: 60s
+      PROBE_TIMEOUT: 10s
+      PROBE_S3_ALLOW_PLAINTEXT: "false"
