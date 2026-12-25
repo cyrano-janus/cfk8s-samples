@@ -1,7 +1,7 @@
 ---
 # Dauerlaeufer: prueft die per PROBE_BINDING_NAME benannte S3-Bindung
 # (Angebot seaweedfs-s3 des Brokers): Objekt schreiben, lesen, vergleichen,
-# loeschen - unter .live-probe/ im Bucket der Bindung. Standard ist HTTPS mit
+# loeschen - als .live-probe/object im Bucket der Bindung. Standard ist HTTPS mit
 # Zertifikatspruefung. Ein http-Endpunkt wird ABGELEHNT (plaintext_refused),
 # bis PROBE_S3_ALLOW_PLAINTEXT ausdruecklich auf "true" gesetzt ist - nur fuer
 # Tests, nur private/Loopback-Ziele. Der Broker bindet auf der

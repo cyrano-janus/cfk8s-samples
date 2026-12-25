@@ -24,7 +24,7 @@ Cluster-Status). Konventionen wie bei db-probe: lokal bauen, mit
 | `postgresql` | TLS-Verbindung (verify-full), Anmeldung, `SELECT 42`; optional pgvector (nur lesend: Erweiterung vorhanden, `'[1,2,3]'::vector <-> '[1,2,5]'::vector` = 2) | Ergebnis 42 (und ggf. pgvector ok) |
 | `rabbitmq` | amqps-Verbindung, servergenannte exklusive auto-delete Queue, Nachricht mit Zufalls-Nonce, Publisher Confirm, dieselbe Nachricht konsumieren und vergleichen, Queue loeschen | Broker-Ack, Nonce zurueckgelesen, Queue geloescht |
 | `opensearch` | HTTPS mit Basic Auth: `GET /`, `GET /_cluster/health` | beide 200; `version.number` vorhanden; Status `green` (oder `yellow` nur mit `PROBE_OPENSEARCH_ACCEPT_YELLOW=true`); `red` faellt immer durch |
-| `s3` | SigV4-signiert, Pfad-Stil: Objekt `.live-probe/<Zufall>` mit Zufalls-Nonce schreiben, lesen und vergleichen, loeschen (nach einem Fehler wird das Loeschen trotzdem versucht) | PUT 200, GET 200 mit gleichem Inhalt, DELETE 204/200 |
+| `s3` | SigV4-signiert, Pfad-Stil: Objekt `.live-probe/object` (fester Schluessel, ueberschreibt sich) mit Zufalls-Nonce schreiben, lesen und vergleichen, loeschen; nach jedem Fehler wird das Loeschen versucht, scheitert es, bleibt hoechstens dieses eine Objekt | PUT 200, GET 200 mit gleichem Inhalt, DELETE 204/200 |
 
 Es gibt keine Schreibzugriffe ausser der fluechtigen RabbitMQ-Testqueue und
 dem fluechtigen S3-Testobjekt, und keinen HTTP-Endpunkt, der eine Pruefung ausloest oder etwas veraendert.
@@ -86,7 +86,7 @@ ins Binding; das Skript liest das oeffentliche CA-Zertifikat der Instanz aus
 dem Cluster und setzt es als `PROBE_CA_CERT_PEM`. Fuer RabbitMQ (Klartext-AMQP)
 und OpenSearch `dev` (ein Knoten, ggf. yellow) setzt es die Schalter unten,
 ebenso fuer S3 (der Broker bindet clusterintern `http://`).
-Stand 2026-12-11: die damaligen vier PASS; S3 siehe Commit-Historie.
+Stand 2026-12-11: die damaligen vier PASS; S3 am 2026-12-25 PASS.
 
 ### pgvector (vierte App)
 

@@ -55,8 +55,7 @@ func newFakeS3(t *testing.T, override func(w http.ResponseWriter, r *http.Reques
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		prefix := "/" + s3Bucket + "/.live-probe/"
-		if !strings.HasPrefix(r.URL.Path, prefix) {
+		if r.URL.Path != "/"+s3Bucket+"/"+s3Key {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
@@ -135,7 +134,7 @@ func TestS3RoundtripPassesAndCleansUp(t *testing.T) {
 		t.Fatalf("erwartet PASS/roundtrip=ok, bekam %s/%s/%s", snap.State, snap.Category, snap.Detail)
 	}
 	got := f.seen()
-	if len(got) != 3 || !strings.HasPrefix(got[0], "PUT /"+s3Bucket+"/.live-probe/") ||
+	if len(got) != 3 || got[0] != "PUT /"+s3Bucket+"/"+s3Key ||
 		!strings.HasPrefix(got[1], "GET ") || !strings.HasPrefix(got[2], "DELETE ") {
 		t.Fatalf("Anfragen = %v", got)
 	}
@@ -192,8 +191,11 @@ func TestS3RedirectNotFollowed(t *testing.T) {
 	if snap.Category != CatUnexpected || snap.Detail != "put:redirect_not_followed" {
 		t.Fatalf("Redirect: %s/%s", snap.Category, snap.Detail)
 	}
-	if n := len(f.seen()); n != 1 {
-		t.Fatalf("Redirect wurde verfolgt: %d Anfragen", n)
+	// Zwei Anfragen: der PUT und das Aufraeumen (DELETE) - nie das Ziel der
+	// Weiterleitung, das laege nicht auf diesem Server.
+	got := f.seen()
+	if len(got) != 2 || !strings.HasPrefix(got[0], "PUT ") || !strings.HasPrefix(got[1], "DELETE ") {
+		t.Fatalf("Redirect: Anfragen = %v", got)
 	}
 }
 
@@ -210,6 +212,11 @@ func TestS3BindingRules(t *testing.T) {
 		"path":              func(c map[string]any) { c["endpoint"] = "https://s3.example.invalid/x" },
 		"no host":           func(c map[string]any) { c["endpoint"] = "https:///x" },
 		"bucket with slash": func(c map[string]any) { c["bucket"] = "a/b" },
+		"bucket upper":      func(c map[string]any) { c["bucket"] = "Abc" },
+		"bucket dotdot":     func(c map[string]any) { c["bucket"] = "a..b" },
+		"bucket plus":       func(c map[string]any) { c["bucket"] = "a+b" },
+		"bucket short":      func(c map[string]any) { c["bucket"] = "ab" },
+		"empty port":        func(c map[string]any) { c["endpoint"] = "https://s3.example.invalid:" },
 		"endpoint number":   func(c map[string]any) { c["endpoint"] = 8333 },
 	}
 	for name, mut := range cases {
@@ -249,5 +256,40 @@ func TestS3NoSecretsInOutput(t *testing.T) {
 	}
 	if snap.Detail != "put:http_500" {
 		t.Fatalf("Detail: %s", snap.Detail)
+	}
+}
+
+func TestS3PutFailureStillCleansUp(t *testing.T) {
+	var f *fakeS3
+	f = newFakeS3(t, func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method == http.MethodPut {
+			f.mu.Lock()
+			f.objects[r.URL.Path] = []byte("stored before failing")
+			f.mu.Unlock()
+			w.WriteHeader(http.StatusInternalServerError)
+			return true
+		}
+		return false
+	})
+	snap := runS3(t, s3Creds(f.URL), plainOK)
+	if snap.Detail != "put:http_500" {
+		t.Fatalf("Detail: %s", snap.Detail)
+	}
+	if f.left() != 0 {
+		t.Fatalf("Objekt nach PUT-Fehler liegen geblieben")
+	}
+}
+
+func TestS3PlaintextPublicTargetRefused(t *testing.T) {
+	snap := runS3(t, s3Creds("http://192.0.2.1:8333"), plainOK)
+	if snap.Category != CatPlaintextRefused {
+		t.Fatalf("oeffentliche Adresse mit Opt-in: %s/%s", snap.Category, snap.Detail)
+	}
+}
+
+func TestS3InvalidSwitchIsConfigInvalid(t *testing.T) {
+	snap := runS3(t, s3Creds("http://127.0.0.1:1"), map[string]string{envS3Plain: "yes"})
+	if snap.Category != CatConfigInvalid {
+		t.Fatalf("Schalter yes: %s/%s", snap.Category, snap.Detail)
 	}
 }

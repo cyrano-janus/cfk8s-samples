@@ -1,8 +1,10 @@
 package main
 
-// S3: echter Durchlauf gegen den Bucket der Bindung. Ein Objekt mit
-// zufaelligem Nonce unter .live-probe/ schreiben, wieder lesen und
-// vergleichen, loeschen. Signiert mit AWS Signature Version 4 (Pfad-Stil),
+// S3: echter Durchlauf gegen den Bucket der Bindung. Das Objekt
+// .live-probe/object mit zufaelligem Nonce schreiben, wieder lesen und
+// vergleichen, loeschen. Der Schluessel ist fest: scheitert das Loeschen
+// einmal, ueberschreibt der naechste Lauf dasselbe Objekt - im Bucket des
+// Nutzers sammelt sich nichts an. Signiert mit AWS Signature Version 4 (Pfad-Stil),
 // ohne fremde Bibliothek. Keine Weiterleitungen, kein Proxy.
 //
 // HTTPS mit Standardpruefung ist der Normalfall. Klartext-HTTP nur mit
@@ -18,7 +20,6 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -31,6 +32,22 @@ import (
 // s3Region: SeaweedFS und die meisten S3-kompatiblen Speicher pruefen die
 // Region in der Signatur nicht; us-east-1 ist die Vorgabe des Protokolls.
 const s3Region = "us-east-1"
+
+const s3Key = ".live-probe/object"
+
+// s3Bucket: Regeln fuer Bucket-Namen (3-63 Zeichen, a-z 0-9 . -). Nur dafuer
+// ist die Kanonisierung des Pfads in signV4 sicher.
+func validBucket(b string) bool {
+	if len(b) < 3 || len(b) > 63 || strings.Contains(b, "..") {
+		return false
+	}
+	for _, r := range b {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '-') {
+			return false
+		}
+	}
+	return true
+}
 
 type s3Target struct {
 	base              url.URL // Schema und host[:port], sonst nichts
@@ -71,7 +88,7 @@ func s3TargetFrom(creds map[string]any, allowPlain bool) (s3Target, error) {
 	if u.Hostname() == "" {
 		return t, fail(CatConfigInvalid, "missing_endpoint_part=host", nil)
 	}
-	if p := u.Port(); p != "" && !validPort(p) {
+	if p := u.Port(); (p != "" || strings.HasSuffix(u.Host, ":")) && !validPort(p) {
 		return t, fail(CatConfigInvalid, "missing_endpoint_part=port", nil)
 	}
 	if u.User != nil {
@@ -83,7 +100,7 @@ func s3TargetFrom(creds map[string]any, allowPlain bool) (s3Target, error) {
 	if t.bucket, err = get("bucket"); err != nil {
 		return t, err
 	}
-	if strings.ContainsAny(t.bucket, "/?#% ") {
+	if !validBucket(t.bucket) {
 		return t, fail(CatConfigInvalid, "malformed_bucket", nil)
 	}
 	if t.accessKey, err = get("accessKey"); err != nil {
@@ -146,9 +163,11 @@ func s3Check(t s3Target, roots *x509.CertPool) CheckFunc {
 		if _, err := rand.Read(nonce); err != nil {
 			return "", fail(CatInternal, "nonce", nil)
 		}
-		key := ".live-probe/" + hex.EncodeToString(nonce[:8])
+		key := s3Key
 
 		if _, err := s3Do(ctx, client, t, http.MethodPut, key, nonce, "put", http.StatusOK); err != nil {
+			// Auch hier: der Server hat vielleicht schon gespeichert.
+			s3Cleanup(client, t, key)
 			return "", err
 		}
 		got, err := s3Do(ctx, client, t, http.MethodGet, key, nil, "get", http.StatusOK)
@@ -192,13 +211,13 @@ func s3Do(ctx context.Context, client *http.Client, t s3Target, method, key stri
 		return nil, sanitize(err) // *url.Error enthaelt die Ziel-URL - nie roh zurueckgeben
 	}
 	defer resp.Body.Close()
-	data, rerr := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	data, rerr := io.ReadAll(io.LimitReader(resp.Body, maxBody)) // ReadAll meldet EOF nie als Fehler
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBody))
 
 	code := resp.StatusCode
 	for _, w := range want {
 		if code == w {
-			if rerr != nil && !errors.Is(rerr, io.EOF) {
+			if rerr != nil {
 				return nil, sanitize(rerr)
 			}
 			return data, nil
